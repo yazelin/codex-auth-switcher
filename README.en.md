@@ -516,6 +516,8 @@ This tool does not automatically switch to another account after a limit is reac
 
 Auth profiles contain tokens. Do not commit `~/.codex_auth_profiles` or any `auth.json` file.
 
+Before switching, cx saves the shared `~/.codex/auth.json` back into the current profile to keep refreshed tokens. It first checks that both files belong to the same workspace and the same user; if they differ (for example after running `codex login` directly), cx skips the save and prints a warning, so the current profile never gets overwritten by another account. To keep that shared login, save it under a new name with `cx import <name>`.
+
 Live usage refresh is opt-in. `cx usage`, `cx list --live`, and `cx switch --live` call a ChatGPT backend endpoint with the selected profile tokens; plain `cx list` and `cx switch` only read local cache.
 
 ## Prior Art

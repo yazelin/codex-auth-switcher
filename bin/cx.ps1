@@ -207,11 +207,39 @@ function Find-CodexBin {
     $cmd.Source
 }
 
+# 登入檔是哪個人、哪個工作區：「工作區 id|使用者 id」，讀不到回空字串。
+function Get-AuthIdentity([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return "" }
+    try { $auth = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -ErrorAction Stop } catch { return "" }
+    $idToken = Get-Prop (Get-Prop $auth "tokens") "id_token"
+    if (-not $idToken) { return "" }
+    $payloadText = Decode-JwtPayload ([string]$idToken)
+    if (-not $payloadText) { return "" }
+    try { $claims = $payloadText | ConvertFrom-Json -ErrorAction Stop } catch { return "" }
+    $authClaims = Get-Prop $claims "https://api.openai.com/auth"
+    $acct = [string](Get-Prop $authClaims "chatgpt_account_id")
+    $user = [string](Get-Prop $authClaims "chatgpt_user_id")
+    if (-not $user) { $user = [string](Get-Prop $claims "sub") }
+    if (-not $acct -and -not $user) { return "" }
+    "$acct|$user"
+}
+
 function Save-ActiveAuthIfKnown {
     $name = Get-CurrentProfile
     if ([string]::IsNullOrWhiteSpace($name)) { return }
     $shared = Get-SharedAuth
     if (-not (Test-Path -LiteralPath $shared)) { return }
+    # 共享登入檔已換成別的帳號，就不存進 current 指的帳號（2026-12-05 yaze-us 被蓋事故）。
+    $profileAuth = Get-ProfileAuth $name
+    if (Test-Path -LiteralPath $profileAuth) {
+        $sharedId = Get-AuthIdentity $shared
+        $profileId = Get-AuthIdentity $profileAuth
+        if ($sharedId -and $profileId -and $sharedId -ne $profileId) {
+            [Console]::Error.WriteLine("cx: warning: shared auth.json belongs to a different account than profile `"$name`"; not saving it into that profile.")
+            [Console]::Error.WriteLine("cx:          to keep the shared login, save it under its own name: cx import <name>")
+            return
+        }
+    }
     New-Item -ItemType Directory -Force -Path (Get-ProfileDir $name) | Out-Null
     Copy-Item -LiteralPath $shared -Destination (Get-ProfileAuth $name) -Force
 }

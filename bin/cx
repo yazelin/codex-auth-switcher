@@ -236,11 +236,34 @@ copy_auth() {
     mv -f "$tmp" "$dst"
 }
 
+# 登入檔是哪個人、哪個工作區：「工作區 id|使用者 id」。讀不到就印空字串。
+# 同一個人可以在好幾個工作區，同一個工作區也可以有好幾個人，兩個都要比。
+auth_identity() {
+    local file="$1" token payload
+    [ -f "$file" ] && command -v jq >/dev/null 2>&1 || return 0
+    token="$(json_value "$file" '.tokens.id_token' || true)"
+    [ -n "$token" ] || return 0
+    payload="$(decode_jwt_payload "$token" || true)"
+    [ -n "$payload" ] || return 0
+    printf '%s\n' "$payload" | jq -r '(."https://api.openai.com/auth".chatgpt_account_id // "") + "|" + (."https://api.openai.com/auth".chatgpt_user_id // .sub // "")' 2>/dev/null | sed -n '1p' | sed 's/^|$//'
+}
+
 save_active_auth_if_known() {
-    local name
+    local name shared_id profile_id
     name="$(current_profile)"
     [ -n "$name" ] || return 0
     [ -f "$(shared_auth)" ] || return 0
+    # 共享登入檔已經換成別的帳號（例如直接跑過 codex login），就不能存進 current 指的帳號，
+    # 否則那個帳號會被別人的登入蓋掉、變成另一個帳號的分身（2026-12-05 yaze-us 事故）。
+    if [ -f "$(profile_auth "$name")" ]; then
+        shared_id="$(auth_identity "$(shared_auth)")"
+        profile_id="$(auth_identity "$(profile_auth "$name")")"
+        if [ -n "$shared_id" ] && [ -n "$profile_id" ] && [ "$shared_id" != "$profile_id" ]; then
+            printf 'cx: warning: shared auth.json belongs to a different account than profile "%s"; not saving it into that profile.\n' "$name" >&2
+            printf 'cx:          to keep the shared login, save it under its own name: cx import <name>\n' >&2
+            return 0
+        fi
+    fi
     mkdir -p "$(profile_dir "$name")"
     copy_auth "$(shared_auth)" "$(profile_auth "$name")" || return 0
 }
