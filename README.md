@@ -538,6 +538,8 @@ $env:CX_ALLOW_ACTIVE_CODEX = "1"
 
 Auth profile 包含 token，請勿 commit `~/.codex_auth_profiles` 或任何 `auth.json` 檔案。
 
+切換帳號前，cx 會把共享的 `~/.codex/auth.json` 存回目前帳號（保留刷新過的 token）。存之前會比對兩邊是不是同一個工作區、同一個使用者；不一樣（例如直接跑過 `codex login`）就不存，只印警告，避免目前帳號被別人的登入蓋掉、變成另一個帳號的分身。要保留那份共享登入，用 `cx import <新名稱>` 另存。
+
 即時用量刷新為選用功能。`cx usage`、`cx list --live` 及 `cx switch --live` 會以選定 profile 的 token 呼叫 ChatGPT 後端 endpoint；直接執行 `cx list` 與 `cx switch` 只讀取本地快取。
 
 ## 相關先行作品
